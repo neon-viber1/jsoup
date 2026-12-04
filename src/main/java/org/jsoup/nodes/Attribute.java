@@ -205,7 +205,7 @@ public class Attribute implements Map.Entry<String, String>, Cloneable  {
     }
 
     private static final Pattern xmlKeyReplace = Pattern.compile("[^-a-zA-Z0-9_:.]+");
-    private static final Pattern htmlKeyReplace = Pattern.compile("[\\x00-\\x1f\\x7f-\\x9f \"'/=]+");
+    private static final Pattern htmlKeyReplace = Pattern.compile("[\\x00-\\x1f\\x7f-\\x9f \"'/=>]+");
 
     /**
      Get a valid key for the output syntax. Invalid character runs are replaced with {@code _}, and XML keys with
@@ -249,12 +249,12 @@ public class Attribute implements Map.Entry<String, String>, Cloneable  {
     }
 
     private static boolean isValidHtmlKey(String key) {
-        // =~ [\x00-\x1f\x7f-\x9f "'/=]+
+        // =~ [\x00-\x1f\x7f-\x9f "'/=>]+
         final int length = key.length();
         if (length == 0) return false;
         for (int i = 0; i < length; i++) {
             char c = key.charAt(i);
-            if ((c <= 0x1f) || (c >= 0x7f && c <= 0x9f) || c == ' ' || c == '"' || c == '\'' || c == '/' || c == '=')
+            if ((c <= 0x1f) || (c >= 0x7f && c <= 0x9f) || c == ' ' || c == '"' || c == '\'' || c == '/' || c == '=' || c == '>')
                 return false;
         }
         return true;

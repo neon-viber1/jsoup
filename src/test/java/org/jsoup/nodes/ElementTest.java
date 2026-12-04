@@ -3746,4 +3746,52 @@ public class ElementTest {
         assertEquals("<br><a>kept</a></br>", foreignBr.outerHtml());
     }
 
+    @Test void htmlSyntaxNormalizesTagNameDelimiters() {
+        Element h = new Element("div").appendElement("h2");
+        h.tagName("h2 tabindex=1 autofocus onfocus=alert(1)//");
+        String html = h.outerHtml();
+        assertEquals("<h2_tabindex=1_autofocus_onfocus=alert(1)_></h2_tabindex=1_autofocus_onfocus=alert(1)_>", html);
+        assertEquals("h2 tabindex=1 autofocus onfocus=alert(1)//", h.tagName()); // DOM name is unchanged
+
+        Document reparsed = Jsoup.parse(html);
+        assertEquals(0, reparsed.select("[onfocus]").size());
+        assertEquals(0, reparsed.select("[autofocus]").size());
+        assertEquals(0, reparsed.select("[tabindex]").size());
+
+        // same with children, so the end tag is written too
+        Element withChild = new Element("div").appendElement("h2");
+        withChild.tagName("h2 tabindex=1 autofocus onfocus=alert(1)//");
+        withChild.appendText("Text");
+        assertEquals("<h2_tabindex=1_autofocus_onfocus=alert(1)_>Text</h2_tabindex=1_autofocus_onfocus=alert(1)_>", withChild.outerHtml());
+    }
+
+    @Test void htmlSyntaxCollapsesRunsInTagNames() {
+        String[] seps = {"\t", "\n", "\f", "\r", " ", "/", ">"};
+        for (String sep : seps) {
+            Element el = new Element("div");
+            el.tagName("a" + sep + "b");
+            assertEquals("<a_b></a_b>", el.outerHtml());
+        }
+        Element mixed = new Element("div");
+        mixed.tagName("a \t/>b");
+        assertEquals("<a_b></a_b>", mixed.outerHtml());
+    }
+
+    @Test void htmlSyntaxLeavesValidTagNamesUnchanged() {
+        assertEquals("<foo<bar></foo<bar>", new Element("foo<bar").outerHtml());
+        assertEquals("<div></div>", new Element("div").outerHtml());
+        assertEquals("<my-el></my-el>", new Element("my-el").outerHtml());
+        Element svg = new Element("svg:rect");
+        assertEquals("<svg:rect></svg:rect>", svg.outerHtml());
+        assertEquals("svg:rect", svg.tagName());
+    }
+
+    @Test void xmlSyntaxTagNameNormalizationUnchanged() {
+        Document doc = new Document("");
+        doc.outputSettings().syntax(Document.OutputSettings.Syntax.xml);
+        Element h = doc.appendElement("h2");
+        h.tagName("h2 tabindex=1 autofocus onfocus=alert(1)//");
+        assertEquals("<h2_tabindex_1_autofocus_onfocus_alert_1_></h2_tabindex_1_autofocus_onfocus_alert_1_>", h.outerHtml());
+    }
+
 }

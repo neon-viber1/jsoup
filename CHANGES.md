@@ -7,6 +7,7 @@
 
 ### Bug Fixes
 * Fixed `Element.shallowClone()`, `Document.shallowClone()`, and `Document.clone()` which could retain cached child elements from the original. After adding children to a shallow clone, `children()` could return the original's children instead of the clone's own. [#2638](https://github.com/jhy/jsoup/issues/2638)
+* HTML output now normalizes `>` in attribute names, and whitespace, `/`, and `>` in element names, replacing each run with `_` so that serialized names can't end the tag early. For example, an attribute named `data-a><x` is written as `data-a_<x`. XML output is unchanged. [#NNNN](https://github.com/jhy/jsoup/issues/NNNN)
 
 ## 1.24.1 (2026-Nov-03)
 
