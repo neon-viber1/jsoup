@@ -1229,6 +1229,16 @@ public class HtmlTreeBuilder extends TreeBuilder {
                 entry = formattingElements.get(++pos);
             entry = Validate.expectNotNull(entry); // should not occur, as we break at last element
 
+            // at the max depth, inserting closes the deepest open elements, removing their formatting entries (such as
+            // the previously recreated element). So make room first, and find the entry again if the list has changed
+            int sizeBefore = formattingElements.size();
+            enforceStackDepthLimit();
+            if (formattingElements.size() != sizeBefore) {
+                pos = formattingElements.lastIndexOf(entry);
+                if (pos == -1) // defensive; only the closed elements' own entries are expected to be removed
+                    return;
+            }
+
             // 8. create new element from element, 9 insert into current node, onto stack
             skip = false; // can only skip increment from 4.
             Element newEl = recreateElement(entry);
@@ -1238,7 +1248,7 @@ public class HtmlTreeBuilder extends TreeBuilder {
             formattingElements.set(pos, newEl);
 
             // 11
-            if (pos == size-1) // if not last entry in list, jump to 7
+            if (pos == formattingElements.size()-1) // if not last entry in list, jump to 7
                 break;
         }
     }

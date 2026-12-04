@@ -7,6 +7,7 @@
 
 ### Bug Fixes
 * Fixed `Element.shallowClone()`, `Document.shallowClone()`, and `Document.clone()` which could retain cached child elements from the original. After adding children to a shallow clone, `children()` could return the original's children instead of the clone's own. [#2638](https://github.com/jhy/jsoup/issues/2638)
+* Fixed an `IndexOutOfBoundsException` in the HTML parser when reconstructing formatting elements at the maximum parser depth, such as after unclosed formatting tags in a closed paragraph followed by deeply nested elements. [#NNNN](https://github.com/jhy/jsoup/issues/NNNN)
 
 ## 1.24.1 (2026-Nov-03)
 

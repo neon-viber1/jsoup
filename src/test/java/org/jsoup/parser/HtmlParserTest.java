@@ -3409,6 +3409,78 @@ public class HtmlParserTest {
             assertEquals("Two", paragraph.text());
         }
 
+        private String closedFormattingThenDeepDivs(String formatting, int divs) {
+            StringBuilder html = new StringBuilder("<p>").append(formatting).append("</p>");
+            for (int i = 0; i < divs; i++) {
+                html.append("<div>");
+            }
+            return html.append("deep").toString();
+        }
+
+        private int maxDepth(Document doc) {
+            int max = 0;
+            for (Element el : doc.getAllElements()) {
+                max = Math.max(max, depth(el));
+            }
+            return max;
+        }
+
+        @ParameterizedTest @ValueSource(ints = {510, 512, 1000})
+        void reconstructsFormattingAtDepthLimit(int divs) {
+            // issue 2680
+            // the formatting elements are reconstructed for the text at the depth limit, so each recreated element closes
+            // the previous one, and removes its formatting entry, during the reconstruction
+            String html = closedFormattingThenDeepDivs("<b><i><u>", divs);
+            Document doc = Jsoup.parse(html);
+
+            Element u = doc.expectFirst("div > u");
+            assertEquals("deep", u.text());
+            assertEquals("<b></b><i></i><u>deep</u>", u.previousElementSibling().previousElementSibling().outerHtml()
+                + u.previousElementSibling().outerHtml() + u.outerHtml());
+            assertEquals(512, maxDepth(doc));
+        }
+
+        @Test void reconstructsAllFormattingAtDepthLimit() {
+            String html = closedFormattingThenDeepDivs("<b><i><u><s><em><strong><small><big><tt><code><font><nobr><a href=x>", 1000);
+            Document doc = Jsoup.parse(html);
+            assertTrue(doc.body().text().contains("deep"));
+            assertEquals(512, maxDepth(doc));
+        }
+
+        @Test void reconstructsFormattingAtDepthLimitWithTrackPosition() {
+            String html = closedFormattingThenDeepDivs("<b><i><u>", 600);
+            Document doc = Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true));
+
+            Element u = doc.expectFirst("div > u");
+            assertEquals("deep", u.text());
+            assertEquals(512, maxDepth(doc));
+        }
+
+        @Test void reconstructsFormattingAtDepthLimitInBodyFragment() {
+            String html = closedFormattingThenDeepDivs("<b><i><u>", 600);
+            Document doc = Jsoup.parseBodyFragment(html);
+
+            assertEquals("deep", doc.expectFirst("div > u").text());
+        }
+
+        @Test void reconstructsFormattingAtCustomDepthLimit() {
+            String html = closedFormattingThenDeepDivs("<b><i><u>", 100);
+            Document doc = Jsoup.parse(html, "", Parser.htmlParser().setMaxDepth(64));
+
+            Element u = doc.expectFirst("div > u");
+            assertEquals("deep", u.text());
+            assertEquals("<b></b><i></i><u>deep</u>", u.previousElementSibling().previousElementSibling().outerHtml()
+                + u.previousElementSibling().outerHtml() + u.outerHtml());
+            assertEquals(64, maxDepth(doc));
+        }
+
+        @Test void reconstructsFormattingBelowDepthLimit() {
+            String html = closedFormattingThenDeepDivs("<b><i><u>", 100);
+            Document doc = Jsoup.parse(html);
+
+            assertEquals("<b><i><u>deep</u></i></b>", doc.expectFirst("div:not(:has(div))").html());
+        }
+
         @ParameterizedTest @ValueSource(strings = {"title", "textarea", "custom"})
         void recoversUnclosedRcData(String tagName) {
             // https://github.com/jhy/jsoup/issues/2640
