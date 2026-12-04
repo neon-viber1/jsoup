@@ -6,14 +6,18 @@ import org.jsoup.internal.ControllableInputStream;
 import org.jsoup.nodes.Document;
 import org.jsoup.parser.Parser;
 import org.jsoup.parser.StreamParser;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.UnsupportedCharsetException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import static org.jsoup.integration.ParseTest.getFile;
 import static org.jsoup.integration.ParseTest.getPath;
@@ -447,4 +451,135 @@ public class DataUtilTest {
         assertEquals("Two", doc.body().text());
     }
 
+    /** An input whose read always fails, and which counts calls to close(), optionally failing those too. */
+    private static class FailingInput extends InputStream {
+        final IOException failure = new IOException("test read failure");
+        final IOException closeFailure = new IOException("test close failure");
+        final boolean failOnClose;
+        int closeCalls;
+
+        FailingInput(boolean failOnClose) {
+            this.failOnClose = failOnClose;
+        }
+
+        @Override public int read() throws IOException {
+            throw failure;
+        }
+
+        @Override public void close() throws IOException {
+            closeCalls++;
+            if (failOnClose) throw closeFailure;
+        }
+    }
+
+    private static class CountingInput extends ByteArrayInputStream {
+        int closeCalls;
+
+        CountingInput(String html) {
+            super(html.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Override public void close() throws IOException {
+            closeCalls++;
+            super.close();
+        }
+    }
+
+    @Test
+    void closesInputWhenCharsetDetectionReadFails() {
+        FailingInput input = new FailingInput(false);
+        IOException thrown = assertThrows(IOException.class, () -> Jsoup.parse(input, null, ""));
+        assertSame(input.failure, thrown);
+        assertEquals(1, input.closeCalls);
+    }
+
+    @Test
+    void closesInputWhenCharsetDetectionReadFailsWithParser() {
+        FailingInput input = new FailingInput(false);
+        IOException thrown = assertThrows(IOException.class, () -> Jsoup.parse(input, null, "", Parser.htmlParser()));
+        assertSame(input.failure, thrown);
+        assertEquals(1, input.closeCalls);
+    }
+
+    @Test
+    void closeFailureIsSuppressedOnCharsetDetectionReadFailure() {
+        FailingInput input = new FailingInput(true);
+        IOException thrown = assertThrows(IOException.class, () -> Jsoup.parse(input, null, ""));
+        assertSame(input.failure, thrown);
+        assertEquals(1, thrown.getSuppressed().length);
+        assertSame(input.closeFailure, thrown.getSuppressed()[0]);
+        assertEquals(1, input.closeCalls);
+    }
+
+    @Test
+    void closesInputWhenCharsetIsUnsupported() {
+        CountingInput input = new CountingInput("<p>Hello</p>");
+        assertThrows(UnsupportedCharsetException.class, () -> Jsoup.parse(input, "x-jsoup-test-unknown", ""));
+        assertEquals(1, input.closeCalls);
+    }
+
+    @Test
+    void closesInputAfterSuccessfulParse() throws IOException {
+        CountingInput input = new CountingInput("<p>Hello</p>");
+        Document doc = Jsoup.parse(input, "UTF-8", "");
+        assertEquals("Hello", doc.selectFirst("p").text());
+        assertTrue(input.closeCalls >= 1);
+    }
+
+    private static long openHandlesTo(Path file) throws IOException {
+        long count = 0;
+        try (DirectoryStream<Path> fds = Files.newDirectoryStream(Paths.get("/proc/self/fd"))) {
+            for (Path fd : fds) {
+                try {
+                    if (Files.readSymbolicLink(fd).equals(file)) count++;
+                } catch (IOException e) {
+                    // the descriptor was closed while iterating, or is not a link we can resolve
+                }
+            }
+        }
+        return count;
+    }
+
+    @Test
+    void doesNotLeaveFileOpenWhenCharsetIsUnsupported() throws IOException {
+        Assumptions.assumeTrue(Files.isDirectory(Paths.get("/proc/self/fd")));
+        Path file = Files.createTempFile("jsoup-close-", ".html").toRealPath();
+        try {
+            Files.write(file, "<p>Hello</p>".getBytes(StandardCharsets.UTF_8));
+            assertEquals(0, openHandlesTo(file));
+
+            Document doc = Jsoup.parse(file, "UTF-8");
+            assertEquals("Hello", doc.selectFirst("p").text());
+            assertEquals(0, openHandlesTo(file));
+
+            assertThrows(UnsupportedCharsetException.class, () -> Jsoup.parse(file, "x-jsoup-test-unknown"));
+            assertEquals(0, openHandlesTo(file));
+
+            assertThrows(UnsupportedCharsetException.class, () -> Jsoup.parse(file.toFile(), "x-jsoup-test-unknown"));
+            assertEquals(0, openHandlesTo(file));
+        } finally {
+            Files.delete(file);
+        }
+    }
+
+    @Test
+    void streamParserDoesNotLeaveFileOpenWhenCharsetDetectionFails() throws IOException {
+        Assumptions.assumeTrue(Files.isDirectory(Paths.get("/proc/self/fd")));
+        Path file = Files.createTempFile("jsoup-close-", ".html.gz").toRealPath();
+        try {
+            // a valid gzip header followed by a corrupt body, so the first read during charset detection fails
+            byte[] corrupt = new byte[64];
+            corrupt[0] = 0x1f;
+            corrupt[1] = (byte) 0x8b;
+            corrupt[2] = 8; // deflate
+            for (int i = 10; i < corrupt.length; i++) corrupt[i] = (byte) 0xff;
+            Files.write(file, corrupt);
+            assertEquals(0, openHandlesTo(file));
+
+            assertThrows(IOException.class, () -> DataUtil.streamParser(file, null, "http://example.com", Parser.htmlParser()));
+            assertEquals(0, openHandlesTo(file));
+        } finally {
+            Files.delete(file);
+        }
+    }
 }

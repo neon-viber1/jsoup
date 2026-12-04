@@ -139,12 +139,18 @@ public final class DataUtil {
     public static StreamParser streamParser(Path path, @Nullable Charset charset, String baseUri, Parser parser) throws IOException {
         StreamParser streamer = new StreamParser(parser);
         String charsetName = charset != null? charset.name() : null;
+        ControllableInputStream input = openStream(path);
         try {
-            DataUtil.CharsetDoc charsetDoc = DataUtil.detectCharsetForStreamParser(openStream(path), charsetName, baseUri, parser);
+            DataUtil.CharsetDoc charsetDoc = DataUtil.detectCharsetForStreamParser(input, charsetName, baseUri, parser);
             Reader reader = new SimpleStreamReader(charsetDoc.input, charsetDoc.charset);
             streamer.parse(reader, baseUri); // initializes the parse and the document, but does not step() it
-        } catch (IOException e) {
-            streamer.close();
+        } catch (IOException | RuntimeException e) {
+            try {
+                streamer.close();
+                input.close(); // the streamer may not have taken ownership of the stream yet
+            } catch (IOException | RuntimeException closeError) {
+                e.addSuppressed(closeError);
+            }
             throw e;
         }
         return streamer;
@@ -224,13 +230,9 @@ public final class DataUtil {
         if (input == null) return new Document(baseUri); // empty body
 
         final Document doc;
-        CharsetDoc charsetDoc = null;
-        try {
-            charsetDoc = detectCharset(input, charsetName, baseUri, parser);
+        try (ControllableInputStream owned = input) { // owns the input from the start, so it's closed even if charset detection throws
+            CharsetDoc charsetDoc = detectCharset(owned, charsetName, baseUri, parser);
             doc = parseInputStream(charsetDoc, baseUri, parser);
-        } finally {
-            if (charsetDoc != null)
-                charsetDoc.input.close();
         }
         return doc;
     }

@@ -7,6 +7,7 @@
 
 ### Bug Fixes
 * Fixed `Element.shallowClone()`, `Document.shallowClone()`, and `Document.clone()` which could retain cached child elements from the original. After adding children to a shallow clone, `children()` could return the original's children instead of the clone's own. [#2638](https://github.com/jhy/jsoup/issues/2638)
+* `Jsoup.parse(...)` now closes the input stream when charset detection fails, such as on a read error or an unsupported charset name. This includes files that jsoup opens itself for `Jsoup.parse(File, ...)`, `Jsoup.parse(Path, ...)` and `DataUtil.streamParser(Path, ...)`. Previously the stream, and so the file handle, was left open. [#NNNN](https://github.com/jhy/jsoup/issues/NNNN)
 
 ## 1.24.1 (2026-Nov-03)
 
