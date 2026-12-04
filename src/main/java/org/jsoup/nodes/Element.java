@@ -2018,7 +2018,20 @@ public class Element extends Node implements Iterable<Element> {
 
     /** Gets the tag name normalized for the output syntax. */
     private String safeTagName(Document.OutputSettings.Syntax syntax) {
-        return syntax == xml ? Attribute.getValidKey(tagName(), xml) : tagName();
+        String name = tagName();
+        return syntax == xml ? Attribute.getValidKey(name, xml) : validHtmlTagName(name);
+    }
+
+    private static final Pattern HtmlTagNameReplace = Pattern.compile("[\\t\\n\\f\\r />]+");
+
+    /** Replaces runs of characters that would end an HTML tag name with {@code _}. Scans first to avoid the regex. */
+    private static String validHtmlTagName(String name) {
+        for (int i = 0, len = name.length(); i < len; i++) {
+            char c = name.charAt(i);
+            if (c == ' ' || c == '/' || c == '>' || c == '\t' || c == '\n' || c == '\f' || c == '\r')
+                return HtmlTagNameReplace.matcher(name).replaceAll("_");
+        }
+        return name;
     }
 
     /**

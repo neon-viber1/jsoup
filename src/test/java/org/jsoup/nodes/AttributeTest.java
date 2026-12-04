@@ -125,4 +125,54 @@ public class AttributeTest {
         assertEquals("_=\"one\"", attr.html()); // serialization still repairs invalid HTML names
     }
 
+    @Test void htmlSyntaxNormalizesGreaterThanInKeys() {
+        String payload = " tabindex=1 autofocus onfocus=alert(1)//";
+        String expected = "<div data-a_<x=\" tabindex=1 autofocus onfocus=alert(1)//\"></div>";
+
+        Element viaDataset = new Element("div");
+        viaDataset.dataset().put("a><x", payload);
+        assertEquals(expected, viaDataset.outerHtml());
+
+        Element viaAttr = new Element("div");
+        viaAttr.attr("data-a><x", payload);
+        assertEquals(expected, viaAttr.outerHtml());
+
+        Element viaAttributes = new Element("div");
+        viaAttributes.attributes().put("data-a><x", payload);
+        assertEquals(expected, viaAttributes.outerHtml());
+
+        // the DOM keeps the original key
+        assertEquals(payload, viaAttr.attr("data-a><x"));
+
+        // reparsing yields only the normalized attribute
+        Element reparsed = Jsoup.parse(viaDataset.outerHtml()).body().child(0);
+        assertEquals(1, reparsed.attributes().size());
+        assertEquals(payload, reparsed.attr("data-a_<x"));
+        assertFalse(reparsed.hasAttr("onfocus"));
+        assertFalse(reparsed.hasAttr("autofocus"));
+        assertFalse(reparsed.hasAttr("tabindex"));
+        assertEquals(0, Jsoup.parse(viaDataset.outerHtml()).select("[onfocus]").size());
+    }
+
+    @Test void htmlSyntaxKeepsLessThanInKeys() {
+        Element div = new Element("div");
+        div.attr("a<x", "v");
+        assertEquals("<div a<x=\"v\"></div>", div.outerHtml());
+    }
+
+    @Test void getValidKeyReplacesGreaterThanForHtml() {
+        assertEquals("a_b", Attribute.getValidKey("a>b", Document.OutputSettings.Syntax.html));
+        assertEquals("a_b", Attribute.getValidKey("a>>/>b", Document.OutputSettings.Syntax.html));
+        assertEquals("a<b", Attribute.getValidKey("a<b", Document.OutputSettings.Syntax.html));
+        assertEquals("a_b=\"c\"", new Attribute("a>b", "c").html());
+    }
+
+    @Test void xmlSyntaxKeyNormalizationUnchanged() {
+        Document doc = new Document("");
+        doc.outputSettings().syntax(Document.OutputSettings.Syntax.xml);
+        Element div = doc.appendElement("div");
+        div.dataset().put("a><x", " tabindex=1 autofocus onfocus=alert(1)//");
+        assertEquals("<div data-a_x=\" tabindex=1 autofocus onfocus=alert(1)//\"></div>", div.outerHtml());
+    }
+
 }
